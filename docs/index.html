@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="mn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="refresh" content="600">
+<title>Гэрийн агаарын хяналт</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--ink:#1d2129;--muted:#6b7280;--line:#e5e7eb;--home:#2563eb;--city:#9ca3af}
+@media (prefers-color-scheme:dark){:root{--bg:#111318;--card:#1b1e25;--ink:#e8eaed;--muted:#9aa0aa;--line:#2c313a;--home:#60a5fa;--city:#6b7280}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{display:flex;justify-content:space-between;align-items:baseline;padding:14px 20px 4px;flex-wrap:wrap;gap:8px}
+h1{font-size:19px;margin:0}
+.muted{color:var(--muted);font-size:12px}
+main{display:grid;gap:12px;padding:10px 20px 20px;grid-template-columns:repeat(12,1fr)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;min-width:0}
+.card h2{font-size:13px;margin:0 0 8px;color:var(--muted);font-weight:600}
+.kpi{grid-column:span 2}
+.kpi .v{font-size:30px;font-weight:700;line-height:1.1}
+.kpi .s{font-size:12px;color:var(--muted);margin-top:4px}
+.hero{grid-column:span 4;display:flex;gap:16px;align-items:center}
+.badge{width:104px;height:104px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;flex:none}
+.badge b{font-size:38px;line-height:1}
+.badge span{font-size:11px;opacity:.9}
+.advice{font-size:13px}
+.advice strong{display:block;font-size:16px;margin-bottom:4px}
+.wide{grid-column:span 8}
+.side{grid-column:span 4}
+.half{grid-column:span 6}
+.chart{position:relative;height:280px}
+#map{height:240px;border-radius:8px}
+.tbl{max-height:260px;overflow:auto}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th,td{padding:4px 6px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{position:sticky;top:0;background:var(--card);color:var(--muted);font-weight:600}
+tr.home td{font-weight:700;color:var(--home)}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:middle}
+.legend{display:flex;gap:10px;flex-wrap:wrap;font-size:11px;color:var(--muted);margin-top:6px}
+.note{font-size:12px;color:var(--muted);margin-top:6px}
+.heat{max-height:520px;overflow:auto}
+.heat table{width:auto;font-size:11.5px;border-collapse:separate;border-spacing:1px}
+.heat td{padding:0;border:0;height:20px;min-width:14px}
+.heat td.name{padding-right:8px;text-align:left;white-space:nowrap;position:sticky;left:0;background:var(--card)}
+.heat tr.home td.name{color:var(--home);font-weight:700}
+.heat th{font-size:10px;font-weight:400;padding:0 0 2px;border:0;text-align:left}
+@media (max-width:1100px){.kpi{grid-column:span 4}.hero,.wide,.side,.half{grid-column:span 12}}
+@media (max-width:600px){main{padding:10px 16px}.kpi{grid-column:span 6}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Гэрийн агаарын хяналт — Хос даль <span class="muted">(салхины талаар жигнэсэн: <span id="homeName"></span>)</span></h1>
+  <div class="muted" id="stamp"></div>
+</header>
+<main>
+  <section class="card hero">
+    <div class="badge" id="badge"><b id="aqiNow">–</b><span>AQI</span></div>
+    <div class="advice" id="advice"></div>
+  </section>
+  <section class="card kpi"><h2>Хотын дундаж AQI</h2><div class="v" id="cityMean">–</div><div class="s" id="cityDiff"></div></section>
+  <section class="card kpi"><h2>Хотын станцуудаас</h2><div class="v" id="rank">–</div><div class="s">1 = хамгийн цэвэр</div></section>
+  <section class="card kpi"><h2>SO₂ (цахилгаан станцын тэмдэг)</h2><div class="v" id="so2">–</div><div class="s" id="so2City"></div></section>
+  <section class="card kpi"><h2>Цаг агаар</h2><div class="v" id="temp">–</div><div class="s" id="wind"></div></section>
+
+  <section class="card wide">
+    <h2>Хос даль (тооцоо) ба хотын дундаж AQI: сүүлийн 72 цаг</h2>
+    <div class="chart"><canvas id="trend"></canvas></div>
+    <div class="note" id="gapNote"></div>
+  </section>
+  <section class="card side">
+    <h2>Хотын станцууд одоо</h2>
+    <div id="map"></div>
+    <div class="legend" id="legend"></div>
+    <h2 style="margin-top:12px" id="scoreTitle"></h2>
+    <div id="nearby" style="font-size:12.5px;display:grid;gap:3px"></div>
+  </section>
+
+  <section class="card half">
+    <h2>Өдрийн аль цагт хамгийн бохир вэ (цаг бүрийн дундаж AQI)</h2>
+    <div class="chart"><canvas id="pattern"></canvas></div>
+    <div class="note" id="patternNote"></div>
+  </section>
+  <section class="card half">
+    <h2 id="so2Title">SO₂ индекс: ойрын станц ба хотын дундаж</h2>
+    <div class="chart"><canvas id="so2Chart"></canvas></div>
+    <div class="note">Танай SO₂ хотын дунджаас тогтмол өндөр бол ойролцоох цахилгаан станцын нөлөө их гэсэн үг. PM2.5 өндөр ч SO₂ хэвийн бол гол эх үүсвэр гэр хорооллын утаа.</div>
+  </section>
+
+  <section class="card side">
+    <h2>Бүх станцын AQI одоо (Хос даль цэнхэр хүрээтэй)</h2>
+    <div class="chart" style="height:520px"><canvas id="compare"></canvas></div>
+  </section>
+  <section class="card wide">
+    <h2>Станц бүрийн AQI цагаар (өнгө = ангилал, хамгийн сүүлийн цаг баруун талд)</h2>
+    <div class="heat" id="heat"></div>
+    <div class="note">Нүдэн дээр хулганаа аваачвал утга харагдана. Хоосон нүд = тухайн цагт хэмжилт байхгүй.</div>
+  </section>
+
+  <section class="card" style="grid-column:span 12">
+    <h2>Бүх станц (AQI-аар эрэмбэлсэн, хамгийн бохир нь дээрээ)</h2>
+    <div class="tbl"><table id="stations"></table></div>
+  </section>
+</main>
+<script>
+const DATA = {"home": {"code": "home", "name": "Хос даль (тооцоо)", "lat": 47.9030487, "lon": 106.880821}, "estimate_stations": ["Мишээл экспо", "Витафит милк", "Баруун 4 зам", "3, 4-р Хорооллын эцэс"], "wind": {"from": 315, "from_name": "баруун хойд", "measured": false}, "estimate_scores": [{"name": "3, 4-р Хорооллын эцэс", "aqi": 132.0, "score": 4, "direction": "хойд", "off_wind": 23, "km": 2.7}, {"name": "Витафит милк", "aqi": 37.0, "score": 3, "direction": "баруун", "off_wind": 39, "km": 2.9}, {"name": "Баруун 4 зам", "aqi": 59.0, "score": 2, "direction": "зүүн хойд", "off_wind": 81, "km": 1.7}, {"name": "Мишээл экспо", "aqi": 31.0, "score": 1, "direction": "урд", "off_wind": 142, "km": 1.0}], "latest_time": "2026-12-11 11", "now": {"aqi": 78.8, "pm25": 83.9, "pm10": 84.3, "so2": 25.1, "no2": 25.1, "co": 17.4}, "city_mean": {"aqi": 92.1, "pm25": 99.5, "pm10": 70.0, "so2": 22.8, "no2": 24.9, "co": 33.9}, "rank": 14, "station_count": 21, "weather": {"temp": -26.0, "wind_speed": 1.0, "data_time": "2026-12-11 11"}, "timeline": ["2026-12-10 14", "2026-12-10 15", "2026-12-10 16", "2026-12-10 17", "2026-12-10 18", "2026-12-10 19", "2026-12-10 20", "2026-12-10 21", "2026-12-10 22", "2026-12-10 23", "2026-12-11 00", "2026-12-11 01", "2026-12-11 02", "2026-12-11 03", "2026-12-11 04", "2026-12-11 05", "2026-12-11 06", "2026-12-11 07", "2026-12-11 08", "2026-12-11 09", "2026-12-11 10", "2026-12-11 11"], "home_aqi": [131.8, 121.4, 103.6, 86.4, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, 78.8], "home_so2": [30.0, 29.0, 29.0, 32.0, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, 15.0], "so2_station": {"name": "Баруун 4 зам", "value": 15.0, "km": 1.7}, "home_location": [47.9030487, 106.880821], "nearby": [{"name": "Мишээл экспо", "code": "12601", "aqi": 31.0, "used": true, "pm25": null, "km": 1.0}, {"name": "Баруун 4 зам", "code": "12801", "aqi": 59.0, "used": true, "pm25": 58.0, "km": 1.7}, {"name": "Богд хааны ордон музей", "code": "12603", "aqi": 31.0, "used": false, "pm25": 3.0, "km": 2.1}, {"name": "3, 4-р Хорооллын эцэс", "code": "12803", "aqi": 132.0, "used": true, "pm25": 132.0, "km": 2.7}, {"name": "Витафит милк", "code": "12602", "aqi": 37.0, "used": true, "pm25": 37.0, "km": 2.9}], "city_aqi": [107.7, 99.3, 89.5, 80.7, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, 92.1], "city_so2": [31.2, 32.8, 35.0, 34.8, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, 22.8], "forecast_pm10": [{"time": "2026-12-11 12", "value": 17.7}, {"time": "2026-12-11 13", "value": 10.1}, {"time": "2026-12-11 14", "value": 5.8}, {"time": "2026-12-11 15", "value": 23.6}, {"time": "2026-12-11 16", "value": 51.8}, {"time": "2026-12-11 17", "value": 115.6}, {"time": "2026-12-11 18", "value": 148.7}, {"time": "2026-12-11 19", "value": 90.9}, {"time": "2026-12-11 20", "value": 82.6}, {"time": "2026-12-11 21", "value": 84.6}, {"time": "2026-12-11 22", "value": 67.6}, {"time": "2026-12-11 23", "value": 69.7}, {"time": "2026-12-12 00", "value": 65.3}, {"time": "2026-12-12 01", "value": 56.1}, {"time": "2026-12-12 02", "value": 54.3}, {"time": "2026-12-12 03", "value": 59.0}, {"time": "2026-12-12 04", "value": 52.2}, {"time": "2026-12-12 05", "value": 50.6}, {"time": "2026-12-12 06", "value": 46.7}, {"time": "2026-12-12 07", "value": 41.3}, {"time": "2026-12-12 08", "value": 50.6}, {"time": "2026-12-12 09", "value": 50.1}, {"time": "2026-12-12 10", "value": 38.6}, {"time": "2026-12-12 11", "value": 29.8}], "hour_pattern": [null, null, null, null, null, null, null, null, null, null, null, 78.8, null, null, 131.8, 121.4, 103.6, 86.4, null, null, null, null, null, null], "pattern_days": 2, "station_history": {"12701": [230.0, 188.0, 133.0, 119.0, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, 220.0], "12602": [167.0, 158.0, 144.0, 127.0, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, 37.0], "12303": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null], "12801": [90.0, 93.0, 88.0, 71.0, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, 59.0], "12605": [30.0, 27.0, 27.0, 30.0, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, 32.0], "12305": [52.0, 54.0, 57.0, 59.0, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, 58.0], "12304": [147.0, 148.0, 135.0, 112.0, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, 134.0], "12501": [40.0, 55.0, 73.0, 53.0, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, 25.0], "12306": [54.0, 52.0, 51.0, 49.0, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, 40.0], "12901": [76.0, 64.0, 61.0, 57.0, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, 48.0], "12803": [139.0, 119.0, 90.0, 70.0, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, 132.0], "12802": [57.0, 38.0, 37.0, 38.0, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, 43.0], "12504": [187.0, 157.0, 133.0, 127.0, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, 214.0], "12601": [81.0, 78.0, 68.0, 61.0, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, 31.0], "12301": [62.0, 62.0, 61.0, 60.0, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, 43.0], "12401": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null], "12403": [296.0, 284.0, 244.0, 193.0, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, 288.0], "12402": [90.0, 51.0, 52.0, 52.0, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, 158.0], "12603": [33.0, 44.0, 49.0, 54.0, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, 31.0], "12503": [137.0, 135.0, 110.0, 105.0, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, 62.0], "12404": [83.0, 76.0, 74.0, 74.0, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, 77.0], "12604": [103.0, 104.0, 104.0, 102.0, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, 110.0], "home": [131.8, 121.4, 103.6, 86.4, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, 78.8]}, "stations": [{"code": "12301", "name": "Бөхийн өргөө", "lat": 47.91755, "lon": 106.937478, "aqi": 43.0, "pm25": null, "pm10": 43.0, "so2": 11.0, "no2": 30.0, "co": 9.0}, {"code": "12303", "name": "Ургах наран", "lat": 47.866467, "lon": 107.118775, "aqi": null, "pm25": null, "pm10": null, "so2": null, "no2": null, "co": null}, {"code": "12304", "name": "Шархад", "lat": 47.933744, "lon": 107.010403, "aqi": 134.0, "pm25": 134.0, "pm10": 115.0, "so2": 18.0, "no2": 29.0, "co": 55.0}, {"code": "12305", "name": "Амгалан-3", "lat": 47.913503, "lon": 106.997911, "aqi": 58.0, "pm25": 30.0, "pm10": 22.0, "so2": null, "no2": 15.0, "co": null}, {"code": "12306", "name": "Шинэ 100 айл төв", "lat": 47.90445, "lon": 106.980743, "aqi": 40.0, "pm25": 38.0, "pm10": 40.0, "so2": 23.0, "no2": 10.0, "co": 9.0}, {"code": "12401", "name": "1-р хороолол", "lat": 47.918069, "lon": 106.847819, "aqi": null, "pm25": null, "pm10": null, "so2": null, "no2": null, "co": null}, {"code": "12402", "name": "Толгойт-1", "lat": 47.922489, "lon": 106.794842, "aqi": 158.0, "pm25": 158.0, "pm10": 107.0, "so2": 54.0, "no2": 55.0, "co": 100.0}, {"code": "12403", "name": "Баянхошуу-6", "lat": 47.863956, "lon": 106.931942, "aqi": 288.0, "pm25": 288.0, "pm10": null, "so2": null, "no2": null, "co": null}, {"code": "12404", "name": "5 Шар", "lat": 47.912121, "lon": 106.814642, "aqi": 77.0, "pm25": 77.0, "pm10": 65.0, "so2": 24.0, "no2": 33.0, "co": 18.0}, {"code": "12501", "name": "100 айл", "lat": 47.932892, "lon": 106.921361, "aqi": 25.0, "pm25": null, "pm10": null, "so2": 22.0, "no2": 25.0, "co": null}, {"code": "12503", "name": "5 буудал", "lat": 47.954994, "lon": 106.920956, "aqi": 62.0, "pm25": null, "pm10": 62.0, "so2": null, "no2": 33.0, "co": null}, {"code": "12504", "name": "Дамбадаржаа-5", "lat": 47.957533, "lon": 106.822631, "aqi": 214.0, "pm25": 214.0, "pm10": null, "so2": null, "no2": null, "co": null}, {"code": "12601", "name": "Мишээл экспо", "lat": 47.894064, "lon": 106.882403, "aqi": 31.0, "pm25": null, "pm10": null, "so2": null, "no2": 2.0, "co": null}, {"code": "12602", "name": "Витафит милк", "lat": 47.905583, "lon": 106.84245, "aqi": 37.0, "pm25": 37.0, "pm10": null, "so2": 12.0, "no2": null, "co": 3.0}, {"code": "12603", "name": "Богд хааны ордон музей", "lat": 47.89695, "lon": 106.906839, "aqi": 31.0, "pm25": 3.0, "pm10": 31.0, "so2": null, "no2": 28.0, "co": null}, {"code": "12604", "name": "Яармаг", "lat": 47.86833, "lon": 106.835, "aqi": 110.0, "pm25": 110.0, "pm10": 88.0, "so2": 17.0, "no2": 15.0, "co": 36.0}, {"code": "12605", "name": "Нисэх-4", "lat": 47.863956, "lon": 106.7791, "aqi": 32.0, "pm25": 32.0, "pm10": 25.0, "so2": null, "no2": null, "co": null}, {"code": "12701", "name": "Хайлааст", "lat": 47.958269, "lon": 106.906839, "aqi": 220.0, "pm25": 141.0, "pm10": 220.0, "so2": 13.0, "no2": 22.0, "co": 67.0}, {"code": "12801", "name": "Баруун 4 зам", "lat": 47.915372, "lon": 106.894189, "aqi": 59.0, "pm25": 58.0, "pm10": 59.0, "so2": 15.0, "no2": 33.0, "co": 10.0}, {"code": "12802", "name": "MНTҮ-2", "lat": 47.929736, "lon": 106.888597, "aqi": 43.0, "pm25": 40.0, "pm10": 28.0, "so2": null, "no2": 28.0, "co": 43.0}, {"code": "12803", "name": "3, 4-р Хорооллын эцэс", "lat": 47.925744, "lon": 106.867381, "aqi": 132.0, "pm25": 132.0, "pm10": 97.0, "so2": 40.0, "no2": 27.0, "co": 32.0}, {"code": "12901", "name": "Налайх", "lat": 47.777031, "lon": 107.25255, "aqi": 48.0, "pm25": null, "pm10": 48.0, "so2": 24.0, "no2": 13.0, "co": 25.0}], "generated": "2026-12-11 12:03"};
+const BANDS = [
+  {max: 50, color: "#16a34a", label: "Цэвэр"},
+  {max: 100, color: "#ca8a04", label: "Хэвийн"},
+  {max: 200, color: "#ea580c", label: "Бага бохирдолтой"},
+  {max: 300, color: "#dc2626", label: "Бохирдолтой"},
+  {max: 400, color: "#9333ea", label: "Их бохирдолтой"},
+  {max: Infinity, color: "#7f1d1d", label: "Маш их бохирдолтой"},
+];
+const ADVICE = [
+  "Цонх онгойлгож агааржуулахад тохиромжтой.",
+  "Богино (5–10 мин) агааржуулж болно. BioX хэвийн горимд.",
+  "Цонх хаалттай. BioX-оор агаар оруулж, Sharp дунд хурдаар.",
+  "Цонх хаалттай. Sharp өндөр хурдаар, гадуур удаан байхгүй.",
+  "Цонх хаалттай. Sharp өндөр хурд, гадуур амны хаалт (N95).",
+  "Гадуур гарахгүй байх. Sharp өндөр хурд, амны хаалт (N95).",
+];
+const bandIndex = v => BANDS.findIndex(b => v <= b.max);
+const colorOf = v => v == null ? "#9ca3af" : BANDS[bandIndex(v)].color;
+const fmt = (v, d = 0) => v == null ? "–" : Number(v).toFixed(d);
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const $ = id => document.getElementById(id);
+
+$("homeName").textContent = DATA.estimate_stations.join(", ");
+$("stamp").textContent = `Хэмжилт: ${DATA.latest_time}:00 · шинэчилсэн ${DATA.generated} · эх сурвалж agaar.gov.mn`;
+
+const aqi = DATA.now.aqi;
+$("aqiNow").textContent = fmt(aqi);
+$("badge").style.background = colorOf(aqi);
+if (aqi != null) {
+  const i = bandIndex(aqi);
+  $("advice").innerHTML = `<strong style="color:${BANDS[i].color}">${BANDS[i].label}</strong>${ADVICE[i]}`;
+}
+const fc = DATA.forecast_pm10;
+if (fc.length) {
+  const worst = fc.reduce((a, b) => b.value > a.value ? b : a);
+  const best = fc.reduce((a, b) => b.value < a.value ? b : a);
+  const when = t => `${t.slice(0, 10) === DATA.latest_time.slice(0, 10) ? "өнөөдөр" : "маргааш"} ${t.slice(11)}:00`;
+  $("advice").innerHTML += `<div class="note">Ирэх 24 цагийн прогноз (Баруун 4 зам, PM10): хамгийн бохир ${when(worst.time)}, хамгийн цэвэр ${when(best.time)}.</div>`;
+}
+const cityMean = DATA.city_mean.aqi;
+$("cityMean").textContent = fmt(cityMean);
+$("cityMean").style.color = colorOf(cityMean);
+if (aqi != null && cityMean) {
+  const diff = Math.round((aqi / cityMean - 1) * 100);
+  $("cityDiff").textContent = diff >= 0 ? `Танайх ${diff}% бохир` : `Танайх ${-diff}% цэвэр`;
+}
+$("rank").textContent = DATA.rank ? `${DATA.rank} / ${DATA.station_count}` : "–";
+$("so2").textContent = fmt(DATA.so2_station.value);
+$("so2City").textContent = `${DATA.so2_station.name || "–"} (${fmt(DATA.so2_station.km, 1)} км) · хотын дундаж ${fmt(DATA.city_mean.so2, 1)}`;
+const windText = `${DATA.wind.from_name} (${fmt(DATA.wind.from)}°)` + (DATA.wind.measured ? "" : " — тайван тул давамгай салхиар");
+$("scoreTitle").textContent = `Тооцоонд орсон станцууд · салхи: ${windText}`;
+$("nearby").innerHTML = `<div class="muted" style="display:flex;justify-content:space-between"><span>Станц (гэрээс чиглэл, зай)</span><span>AQI × оноо</span></div>`
+  + DATA.estimate_scores.map(n => `<div style="display:flex;justify-content:space-between;gap:6px">`
+  + `<span><i class="dot" style="background:${colorOf(n.aqi)}"></i>${n.name} <span class="muted">(${n.direction}, ${fmt(n.km, 1)}км)</span></span>`
+  + `<span>${fmt(n.aqi)} × <b>${n.score}</b></span></div>`).join("")
+  + `<div style="display:flex;justify-content:space-between;border-top:1px solid var(--line);padding-top:3px;font-weight:700"><span>Жигнэсэн дундаж</span><span>${fmt(DATA.now.aqi, 1)}</span></div>`;
+$("temp").textContent = DATA.weather.temp == null ? "–" : `${fmt(DATA.weather.temp)}°C`;
+$("wind").textContent = DATA.weather.wind_speed == null ? "" :
+  `Салхи ${fmt(DATA.weather.wind_speed)} м/с` + (DATA.wind.measured ? ` · ${DATA.wind.from_name} зүгээс` : " · тайван: утаа тогтоно");
+
+Chart.defaults.color = css("--muted");
+Chart.defaults.borderColor = css("--line");
+Chart.defaults.font.family = "system-ui,sans-serif";
+const hourLabel = t => t.slice(11, 13) === "00" ? `${t.slice(5, 10)} 00` : t.slice(11, 13);
+
+const bandPlugin = {
+  id: "bands",
+  beforeDraw(chart) {
+    const {ctx, chartArea: a, scales: {y}} = chart;
+    if (!a || ["so2Chart", "compare"].includes(chart.canvas.id)) return;
+    let low = 0;
+    BANDS.forEach(b => {
+      const top = Math.min(b.max, y.max);
+      if (low < y.max) {
+        ctx.fillStyle = b.color + "1a";
+        ctx.fillRect(a.left, y.getPixelForValue(top), a.width, y.getPixelForValue(low) - y.getPixelForValue(top));
+      }
+      low = b.max;
+    });
+  },
+};
+Chart.register(bandPlugin);
+
+new Chart($("trend"), {
+  type: "line",
+  data: {
+    labels: DATA.timeline,
+    datasets: [
+      {label: "Хос даль (тооцоо)", data: DATA.home_aqi, borderColor: css("--home"), backgroundColor: css("--home"), pointRadius: 3, borderWidth: 2.5, spanGaps: false},
+      {label: "Хотын дундаж AQI", data: DATA.city_aqi, borderColor: css("--city"), backgroundColor: css("--city"), pointRadius: 1.5, borderWidth: 1.5},
+    ],
+  },
+  options: {
+    maintainAspectRatio: false, interaction: {mode: "index", intersect: false},
+    scales: {
+      x: {ticks: {callback: (v, i) => hourLabel(DATA.timeline[i]), maxRotation: 0, autoSkipPadding: 12}, grid: {display: false}},
+      y: {beginAtZero: true, suggestedMax: 250},
+    },
+    plugins: {legend: {labels: {boxWidth: 14}}, tooltip: {callbacks: {title: items => `${items[0].label}:00`}}},
+  },
+});
+
+const missingHours = DATA.home_aqi.filter(v => v == null).length;
+$("gapNote").textContent = missingHours
+  ? `${missingHours} цагийн өгөгдөл дутуу (компьютер унтарсан үед бүртгэгдээгүй). Тасарсан хэсэгт шугам үргэлжлэхгүй.`
+  : "";
+
+new Chart($("pattern"), {
+  type: "bar",
+  data: {
+    labels: [...Array(24).keys()].map(h => `${String(h).padStart(2, "0")}`),
+    datasets: [{data: DATA.hour_pattern, backgroundColor: DATA.hour_pattern.map(colorOf), borderRadius: 3}],
+  },
+  options: {maintainAspectRatio: false, plugins: {legend: {display: false}}, scales: {y: {beginAtZero: true}, x: {grid: {display: false}}}},
+});
+$("patternNote").textContent = DATA.pattern_days < 3
+  ? `Одоогоор ${DATA.pattern_days} хоногийн өгөгдөл байна. 3–7 хоног бүртгэгдсэний дараа зураг найдвартай болно.`
+  : `Сүүлийн ${DATA.pattern_days} хоногийн дундаж. Хамгийн бага баганын цаг нь цонх онгойлгоход хамгийн тохиромжтой.`;
+
+new Chart($("so2Chart"), {
+  type: "line",
+  data: {
+    labels: DATA.timeline,
+    datasets: [
+      {label: DATA.so2_station.name || "Ойрын станц", data: DATA.home_so2, borderColor: css("--home"), pointRadius: 1, borderWidth: 2},
+      {label: "Хотын дундаж", data: DATA.city_so2, borderColor: css("--city"), backgroundColor: css("--city"), pointRadius: 1.5, borderWidth: 1.5},
+    ],
+  },
+  options: {
+    maintainAspectRatio: false, interaction: {mode: "index", intersect: false},
+    scales: {x: {ticks: {callback: (v, i) => hourLabel(DATA.timeline[i]), maxRotation: 0, autoSkipPadding: 12}, grid: {display: false}}, y: {beginAtZero: true}},
+    plugins: {legend: {labels: {boxWidth: 14}}},
+  },
+});
+
+const map = L.map("map", {scrollWheelZoom: false}).setView([DATA.home.lat || 47.918, DATA.home.lon || 106.917], 11);
+L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", {maxZoom: 18, attribution: "Tiles © Esri"}).addTo(map);
+const points = [];
+DATA.stations.forEach(s => {
+  if (s.lat == null || s.lon == null) return;
+  const isHome = s.code === DATA.home.code;
+  points.push([s.lat, s.lon]);
+  L.circleMarker([s.lat, s.lon], {
+    radius: isHome ? 11 : 8, color: isHome ? "#111" : "#fff", weight: isHome ? 3 : 1,
+    fillColor: colorOf(s.aqi), fillOpacity: 0.9,
+  }).addTo(map).bindTooltip(`${s.name}: AQI ${fmt(s.aqi)} · SO₂ ${fmt(s.so2)}`, {direction: "top"});
+});
+L.marker(DATA.home_location, {title: "Хос даль (гэр)"}).addTo(map).bindTooltip("🏠 Хос даль", {permanent: true, direction: "right"});
+if (points.length) map.fitBounds(points, {padding: [12, 12]});
+$("legend").innerHTML = BANDS.map((b, i) => `<span><i class="dot" style="background:${b.color}"></i>${i < 5 ? b.max : "400+"}</span>`).join("")
+  + `<span>● хар хүрээ = ойрын станц · 📍 = гэр</span>`;
+
+const withHome = [...DATA.stations, {code: "home", name: "🏠 Хос даль (тооцоо)", aqi: DATA.now.aqi}];
+const current = withHome.filter(s => s.aqi != null).sort((a, b) => b.aqi - a.aqi);
+new Chart($("compare"), {
+  type: "bar",
+  data: {
+    labels: current.map(s => s.name),
+    datasets: [{
+      data: current.map(s => s.aqi), backgroundColor: current.map(s => colorOf(s.aqi)), borderRadius: 3,
+      borderColor: current.map(s => s.code === DATA.home.code ? css("--home") : "transparent"),
+      borderWidth: current.map(s => s.code === DATA.home.code ? 3 : 0),
+    }],
+  },
+  options: {
+    indexAxis: "y", maintainAspectRatio: false, plugins: {legend: {display: false}},
+    scales: {
+      x: {beginAtZero: true},
+      y: {grid: {display: false}, ticks: {autoSkip: false, font: ctx => ({weight: current[ctx.index]?.code === DATA.home.code ? "bold" : "normal"})}},
+    },
+  },
+});
+
+const heatOrder = [...withHome].sort((a, b) => (b.aqi ?? -1) - (a.aqi ?? -1));
+const headCells = DATA.timeline.map(t => `<th>${t.slice(11) === "00" || DATA.timeline.length <= 24 ? t.slice(11) : ""}</th>`).join("");
+$("heat").innerHTML = `<table><tr><th></th>${headCells}</tr>` + heatOrder.map(s => {
+  const values = DATA.station_history[s.code] || [];
+  const cells = values.map((v, i) => `<td title="${s.name} · ${DATA.timeline[i]}:00 · AQI ${fmt(v)}" style="background:${v == null ? "transparent" : colorOf(v)}"></td>`).join("");
+  return `<tr class="${s.code === DATA.home.code ? "home" : ""}"><td class="name">${s.name}</td>${cells}</tr>`;
+}).join("") + "</table>";
+$("heat").scrollLeft = $("heat").scrollWidth;
+
+const rows = [...DATA.stations].sort((a, b) => (b.aqi ?? -1) - (a.aqi ?? -1));
+$("stations").innerHTML = "<tr><th>Станц</th><th>AQI</th><th>PM2.5</th><th>PM10</th><th>SO₂</th><th>NO₂</th><th>CO</th></tr>"
+  + rows.map(s => `<tr class="${s.code === DATA.home.code ? "home" : ""}"><td><i class="dot" style="background:${colorOf(s.aqi)}"></i>${s.name}</td>`
+    + ["aqi", "pm25", "pm10", "so2", "no2", "co"].map(k => `<td>${fmt(s[k])}</td>`).join("") + "</tr>").join("");
+</script>
+</body>
+</html>

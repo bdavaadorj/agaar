@@ -1,0 +1,31 @@
+name: Hourly air quality log
+on:
+  schedule:
+    - cron: "25,55 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: hourly-log
+  cancel-in-progress: false
+jobs:
+  log:
+    runs-on: ubuntu-latest
+    env:
+      TZ: Asia/Ulaanbaatar
+      AQI_DASHBOARD_PATH: docs/index.html
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch data and rebuild dashboard
+        run: python3 aqi_log.py
+      - name: Commit new data
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add stations.csv weather.csv docs/index.html
+          if git diff --cached --quiet; then
+            echo "No changes"
+          else
+            git commit -m "Data $(date '+%Y-%m-%d %H:%M')"
+            git push
+          fi
