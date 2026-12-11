@@ -1,7 +1,7 @@
 name: Hourly air quality log
 on:
   schedule:
-    - cron: "25,55 * * * *"
+    - cron: "20,50 * * * *"
   workflow_dispatch:
 permissions:
   contents: write
