@@ -212,7 +212,7 @@ new Chart($("trend"), {
 
 const missingHours = DATA.home_aqi.filter(v => v == null).length;
 $("gapNote").textContent = missingHours
-  ? `${missingHours} цагийн өгөгдөл дутуу (компьютер унтарсан үед бүртгэгдээгүй). Тасарсан хэсэгт шугам үргэлжлэхгүй.`
+  ? `${missingHours} цагийн өгөгдөл дутуу (тухайн цагт бүртгэгдээгүй). Тасарсан хэсэгт шугам үргэлжлэхгүй.`
   : "";
 
 new Chart($("pattern"), {
