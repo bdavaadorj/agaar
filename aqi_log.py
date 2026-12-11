@@ -12,7 +12,7 @@ from collections import defaultdict
 from datetime import datetime, timedelta
 from pathlib import Path
 
-# Home value = average of the stations around Хос даль, weighted by upwind score (4..1) divided by distance
+# Home value = average of the stations around Хос даль, weighted by how upwind each lies and how close it is
 ESTIMATE_STATIONS = ("12601", "12801", "12803", "12602")  # Мишээл экспо, Баруун 4 зам, 3-4-р хорооллын эцэс, Витафит милк
 FORECAST_STATION = "12801"
 HOME_LOCATION = (47.9030487, 106.8808210)  # Хос даль
@@ -138,19 +138,19 @@ def wind_from(weather_row):
 
 
 def upwind_scores(rows, wind_from_deg):
-    """Score estimate stations n..1, the station closest to the upwind direction gets n."""
-    stations = [r for r in rows if r["code"] in ESTIMATE_STATIONS]
-
-    def angle_off_wind(row):
+    """Wind factor 2 for a station straight upwind, 1 for crosswind, 0 straight downwind."""
+    scored = []
+    for row in rows:
+        if row["code"] not in ESTIMATE_STATIONS:
+            continue
         difference = abs(bearing_deg(float(row["lat"]), float(row["lon"])) - wind_from_deg) % 360
-        return min(difference, 360 - difference)
-
-    ordered = sorted(stations, key=angle_off_wind)
-    return [(row, len(ordered) - i, angle_off_wind(row)) for i, row in enumerate(ordered)]
+        angle_off_wind = min(difference, 360 - difference)
+        scored.append((row, 1 + math.cos(math.radians(angle_off_wind)), angle_off_wind))
+    return sorted(scored, key=lambda item: item[2])
 
 
 def station_weight(row, score):
-    return score / distance_km(float(row["lat"]), float(row["lon"]))
+    return score / distance_km(float(row["lat"]), float(row["lon"])) ** 2
 
 
 def estimate_at_home(rows, key, wind_from_deg):
@@ -220,7 +220,7 @@ def build_dashboard_data(station_rows, weather_rows, forecast):
         "home": {"code": "home", "name": "Хос даль (тооцоо)", "lat": HOME_LOCATION[0], "lon": HOME_LOCATION[1]},
         "estimate_stations": [r["name"] for r in latest if r["code"] in ESTIMATE_STATIONS],
         "wind": {"from": wind_now, "from_name": compass_name(wind_now), "measured": wind_measured},
-        "estimate_scores": [{"name": row["name"], "aqi": to_number(row.get("aqi")), "score": score,
+        "estimate_scores": [{"name": row["name"], "aqi": to_number(row.get("aqi")), "score": round(score, 2),
                              "weight": round(station_weight(row, score), 2),
                              "direction": compass_name(bearing_deg(float(row["lat"]), float(row["lon"]))),
                              "off_wind": round(off_wind),
