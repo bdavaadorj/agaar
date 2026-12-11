@@ -12,7 +12,7 @@ from collections import defaultdict
 from datetime import datetime, timedelta
 from pathlib import Path
 
-# Home value = average of the stations around Хос даль, scored 4..1 by how far upwind each one lies
+# Home value = average of the stations around Хос даль, weighted by upwind score (4..1) divided by distance
 ESTIMATE_STATIONS = ("12601", "12801", "12803", "12602")  # Мишээл экспо, Баруун 4 зам, 3-4-р хорооллын эцэс, Витафит милк
 FORECAST_STATION = "12801"
 HOME_LOCATION = (47.9030487, 106.8808210)  # Хос даль
@@ -149,12 +149,17 @@ def upwind_scores(rows, wind_from_deg):
     return [(row, len(ordered) - i, angle_off_wind(row)) for i, row in enumerate(ordered)]
 
 
+def station_weight(row, score):
+    return score / distance_km(float(row["lat"]), float(row["lon"]))
+
+
 def estimate_at_home(rows, key, wind_from_deg):
-    weighted = [(to_number(row.get(key)), score) for row, score, _ in upwind_scores(rows, wind_from_deg)]
-    weighted = [(value, score) for value, score in weighted if value is not None]
+    weighted = [(to_number(row.get(key)), station_weight(row, score))
+                for row, score, _ in upwind_scores(rows, wind_from_deg)]
+    weighted = [(value, weight) for value, weight in weighted if value is not None]
     if not weighted:
         return None
-    return round(sum(value * score for value, score in weighted) / sum(score for _, score in weighted), 1)
+    return round(sum(value * weight for value, weight in weighted) / sum(weight for _, weight in weighted), 1)
 
 
 def parse_hour(text):
@@ -216,6 +221,7 @@ def build_dashboard_data(station_rows, weather_rows, forecast):
         "estimate_stations": [r["name"] for r in latest if r["code"] in ESTIMATE_STATIONS],
         "wind": {"from": wind_now, "from_name": compass_name(wind_now), "measured": wind_measured},
         "estimate_scores": [{"name": row["name"], "aqi": to_number(row.get("aqi")), "score": score,
+                             "weight": round(station_weight(row, score), 2),
                              "direction": compass_name(bearing_deg(float(row["lat"]), float(row["lon"]))),
                              "off_wind": round(off_wind),
                              "km": round(distance_km(float(row["lat"]), float(row["lon"])), 1)}
