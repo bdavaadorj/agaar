@@ -160,7 +160,7 @@ $("so2City").textContent = `${DATA.so2_station.name || "–"} (${fmt(DATA.so2_st
 const windText = `${DATA.wind.from_name} (${fmt(DATA.wind.from)}°)` + (DATA.wind.measured ? "" : " — тайван тул давамгай салхиар");
 $("scoreTitle").textContent = `Тооцоонд орсон станцууд · салхи: ${windText}`;
 $("nearby").innerHTML = `<div class="muted" style="display:flex;justify-content:space-between"><span>Станц (гэрээс чиглэл, зай)</span><span>AQI · салхи ÷ зай² = жин</span></div>`
-  + DATA.estimate_scores.map(n => `<div style="display:flex;justify-content:space-between;gap:6px">`
+  + [...DATA.estimate_scores].sort((a, b) => a.km - b.km).map(n => `<div style="display:flex;justify-content:space-between;gap:6px">`
   + `<span><i class="dot" style="background:${colorOf(n.aqi)}"></i>${n.name} <span class="muted">(${n.direction}, ${fmt(n.km, 1)}км)</span></span>`
   + `<span>${fmt(n.aqi)} · ${fmt(n.score, 2)} ÷ ${fmt(n.km, 1)}² = <b>${fmt(n.weight, 2)}</b></span></div>`).join("")
   + `<div style="display:flex;justify-content:space-between;border-top:1px solid var(--line);padding-top:3px;font-weight:700"><span>Жигнэсэн дундаж</span><span>${fmt(DATA.now.aqi, 1)}</span></div>`;
